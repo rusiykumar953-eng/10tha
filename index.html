@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Class 10 Science: Sound Pro</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Hind:wght@400;600&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+body{
+  width:100%;height:100vh;overflow:hidden;
+  font-family:'Hind', 'Poppins', sans-serif;
+  background:#0f172a;
+  color:white;
+}
+.bg-anim{
+  position:absolute;top:0;left:0;width:100%;height:100%;z-index:-1;
+  background:radial-gradient(circle at 50% 50%, #1e293b 0%, #020617 100%);
+}
+.screen{
+  width:100%;height:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:20px;
+  position:absolute;top:0;left:0;
+  transition: opacity 0.3s ease;
+}
+.hidden{display:none !important;opacity:0;pointer-events:none}
+.active{display:flex !important;opacity:1;pointer-events:all;z-index:10}
+
+.card{
+  background:rgba(30, 41, 59, 0.85);
+  backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,0.1);
+  border-radius:20px;
+  padding:25px;
+  width:100%;max-width:500px;
+  box-shadow:0 10px 40px -10px rgba(0,0,0,0.5);
+  text-align:center;
+}
+h1{
+  font-size:1.8rem;
+  background:linear-gradient(to right, #4ade80, #38bdf8);
+  -webkit-background-clip:text;
+  color:transparent;
+  margin-bottom:10px;
+  font-weight:800;
+}
+p{color:#cbd5e1;margin-bottom:20px;line-height:1.4}
+
+.btn-primary{
+  background:linear-gradient(135deg, #3b82f6, #2dd4bf);
+  color:white;border:none;padding:15px 40px;
+  border-radius:50px;font-size:1.1rem;font-weight:600;
+  cursor:pointer;box-shadow:0 0 20px rgba(59, 130, 246, 0.4);
+}
+.btn-primary:active{transform:scale(0.95)}
+
+.hud{
+  width:100%;max-width:500px;
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:15px;
+  font-size:1.1rem;font-weight:600;
+}
+.heart-box{color:#ef4444;font-size:1.3rem; text-shadow: 0 0 10px rgba(239,68,68,0.5)}
+.timer-box{background:#334155;padding:5px 15px;border-radius:20px;color:#fbbf24}
+.score-box{color:#38bdf8}
+
+.q-box{font-size:1.2rem;margin-bottom:20px;min-height:70px}
+
+.options-grid{display:grid;grid-template-columns:1fr;gap:10px;width:100%}
+.opt{
+  background:#1e293b;border:2px solid #334155;
+  padding:12px;border-radius:12px;
+  font-size:0.95rem;cursor:pointer;
+  display:flex;align-items:center;text-align:left;
+}
+.opt .letter{
+  width:26px;height:26px;background:#334155;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  margin-right:12px;font-weight:bold;font-size:0.8rem;
+}
+
+.correct{background:#065f46 !important;border-color:#10b981 !important}
+.wrong{background:#7f1d1d !important;border-color:#ef4444 !important;animation:shake 0.3s}
+@keyframes shake{0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)}}
+
+.disabled{pointer-events:none}
+.score-big{font-size:3.5rem;font-weight:800;color:#fbbf24;margin:10px 0}
+</style>
+</head>
+<body>
+
+<div class="bg-anim"></div>
+
+<div id="screen-start" class="screen active">
+  <div class="card">
+    <h1>Class 10 Sci-Quiz</h1>
+    <p>Practice with Sounds 🔊<br>100+ Mega Questions<br>⏱ 30s | ❤❤❤</p>
+    <button class="btn-primary" onclick="game.init()">START GAME</button>
+  </div>
+</div>
+
+<div id="screen-game" class="screen hidden">
+  <div class="hud">
+    <div class="heart-box" id="heartsEl">❤❤❤</div>
+    <div class="timer-box" id="timerContainer">⏱ <span id="timerEl">30</span></div>
+    <div class="score-box">⭐ <span id="scoreEl">0</span></div>
+  </div>
+  <div class="card">
+    <div class="q-box" id="questionEl">Loading...</div>
+    <div class="options-grid" id="optionsEl"></div>
+  </div>
+</div>
+
+<div id="screen-result" class="screen hidden">
+  <div class="card">
+    <h1>Game Over</h1>
+    <div class="score-big" id="finalScore">0</div>
+    <p id="msg">Challenge yourself again!</p>
+    <button class="btn-primary" onclick="game.init()">TRY AGAIN</button>
+  </div>
+</div>
+
+<script>
+// --- SOUND ENGINE ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(type) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if(type === 'correct') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+  } else if(type === 'wrong') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(110, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+  } else if(type === 'tick') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+  } else if(type === 'over') {
+    osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(55, audioCtx.currentTime + 1);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+    osc.start(); osc.stop(audioCtx.currentTime + 1);
+  }
+}
+
+// --- DATA ---
+const Data = {
+  compounds: [
+    {n: "Plaster of Paris", h:"प्लास्टर ऑफ पेरिस", f: "CaSO₄.½H₂O"},
+    {n: "Gypsum", h:"जिप्सम", f: "CaSO₄.2H₂O"},
+    {n: "Bleaching Powder", h:"विरंजक चूर्ण", f: "CaOCl₂"},
+    {n: "Baking Soda", h:"बेकिंग सोडा", f: "NaHCO₃"},
+    {n: "Washing Soda", h:"धावन सोडा", f: "Na₂CO₃.10H₂O"},
+    {n: "Quick Lime", h:"बिना बुझा चूना", f: "CaO"},
+    {n: "Slaked Lime", h:"बुझा हुआ चूना", f: "Ca(OH)₂"}
+  ],
+  staticQs: [
+    {q: "Human heart has __ chambers.<br>मानव हृदय में कितने कक्ष?", a: "4", w: ["2","3","1"]},
+    {q: "Kidney unit?<br>वृक्क की इकाई?", a: "Nephron", w: ["Neuron","Villi","Cell"]},
+    {q: "Acid found in Lemon?<br>नींबू में कौन सा अम्ल पाया जाता है?", a: "Citric Acid", w: ["Lactic Acid", "Tartaric Acid", "Oxalic Acid"]},
+    {q: "Pure gold is of how many carats?<br>शुद्ध सोना कितने कैरेट का होता है?", a: "24 Carat", w: ["22 Carat", "18 Carat", "20 Carat"]},
+    {q: "Which gas is filled in chips packets?<br>चिप्स की थैली में कौन सी गैस भरी होती है?", a: "Nitrogen", w: ["Oxygen", "Hydrogen", "Helium"]},
+    {q: "Main ore of Aluminium?<br>एल्युमीनियम का मुख्य अयस्क क्या है?", a: "Bauxite", w: ["Haematite", "Cuprite", "Calamine"]},
+    {q: "Example of an Amphoteric oxide?<br>उभयधर्मी ऑक्साइड का उदाहरण है?", a: "Al₂O₃", w: ["Na₂O", "K₂O", "MgO"]},
+    {q: "Valency of Carbon?<br>कार्बन की संयोजकता कितनी होती है?", a: "4", w: ["2", "3", "5"]},
+    {q: "Functional group of Alcohol?<br>एल्कोहॉल का क्रियात्मक समूह है?", a: "-OH", w: ["-CHO", "-COOH", "-CO-"]},
+    {q: "Full form of PVC?<br>PVC का पूर्ण रूप क्या है?", a: "Polyvinyl Chloride", w: ["Polyvinyl Carbon", "Phospho Vinyl Chloride", "Poly Vinyl Carbonate"]},
+    {q: "Non-metal that conducts electricity?<br>विद्युत का सुचालक अधातु कौन सा है?", a: "Graphite", w: ["Diamond", "Sulphur", "Iodine"]},
+    {q: "Formula of Rust?<br>जंग का रासायनिक सूत्र क्या है?", a: "Fe₂O₃.xH₂O", w: ["FeO", "Fe₃O₄", "FeCl₃"]},
+    {q: "Which metal is stored in Kerosene?<br>किस धातु को केरोसिन में डुबोकर रखा जाता है?", a: "Sodium", w: ["Magnesium", "Iron", "Gold"]},
+    {q: "Hardest natural substance?<br>प्रकृति का सबसे कठोर पदार्थ?", a: "Diamond", w: ["Graphite", "Iron", "Quartz"]},
+    {q: "Acid in Tamarind?<br>इमली में कौन सा अम्ल होता है?", a: "Tartaric Acid", w: ["Citric Acid", "Acetic Acid", "Oxalic Acid"]},
+    {q: "Color of Phenolphthalein in Base?<br>क्षार में फिनोलफथलीन का रंग कैसा होता है?", a: "Pink / गुलाबी", w: ["Colorless", "Blue", "Red"]},
+    {q: "Solder is an alloy of?<br>शोल्डर (Solder) किसकी मिश्रधातु है?", a: "Pb + Sn", w: ["Cu + Zn", "Cu + Sn", "Fe + Ni"]},
+    {q: "Modern Periodic Law is based on?<br>आधुनिक आवर्त नियम किस पर आधारित है?", a: "Atomic Number", w: ["Atomic Mass", "Volume", "Density"]},
+    {q: "Gas released when metals react with Acid?<br>धातु और अम्ल की क्रिया से कौन सी गैस निकलती है?", a: "Hydrogen", w: ["Oxygen", "CO2", "Nitrogen"]},
+    {q: "pH of Blood?<br>रक्त का pH मान कितना होता है?", a: "7.4", w: ["6.0", "8.5", "7.0"]},
+    {q: "Antacid example?<br>एंटासिड का उदाहरण क्या है?", a: "Mg(OH)₂", w: ["NaOH", "HCl", "H₂SO₄"]},
+    {q: "Process of coating Zinc on Iron?<br>लोहे पर जस्ते की परत चढ़ाने को क्या कहते हैं?", a: "Galvanization", w: ["Electrolysis", "Oxidation", "Reduction"]},
+    {q: "Site of Photosynthesis?<br>प्रकाश संश्लेषण कहाँ होता है?", a: "Chloroplast", w: ["Mitochondria", "Vacuole", "Ribosome"]},
+    {q: "Hormone that promotes plant growth?<br>पादप वृद्धि हार्मोन कौन सा है?", a: "Auxin", w: ["Insulin", "Adrenaline", "Thyroxine"]},
+    {q: "Number of pairs of chromosomes in humans?<br>मानव में गुणसूत्रों के कितने जोड़े होते हैं?", a: "23 Pairs", w: ["22 Pairs", "46 Pairs", "20 Pairs"]},
+    {q: "Father of Genetics?<br>आनुवंशिकी के जनक कौन हैं?", a: "Gregor Mendel", w: ["Charles Darwin", "Lamarck", "Aristotle"]},
+    {q: "Organism that reproduces by Budding?<br>मुकुलन द्वारा जनन किसमें होता है?", a: "Hydra", w: ["Amoeba", "Plasmodium", "Leishmania"]},
+    {q: "Energy currency of cell?<br>कोशिका की ऊर्जा मुद्रा क्या है?", a: "ATP", w: ["ADP", "DNA", "RNA"]},
+    {q: "Part of brain for balance?<br>संतुलन के लिए मस्तिष्क का भाग?", a: "Cerebellum", w: ["Cerebrum", "Medulla", "Hypothalamus"]},
+    {q: "Female reproductive part of flower?<br>फूल का मादा जनन अंग?", a: "Carpel", w: ["Stamen", "Petal", "Sepal"]},
+    {q: "Enzyme in human saliva?<br>लार में कौन सा एंजाइम होता है?", a: "Amylase", w: ["Pepsin", "Trypsin", "Lipase"]},
+    {q: "Example of a Fossil fuel?<br>जीवाश्म ईंधन का उदाहरण?", a: "Coal", w: ["Solar", "Wind", "Nuclear"]},
+    {q: "Double circulation occurs in?<br>दोहरा परिसंचरण किसमें पाया जाता है?", a: "Humans", w: ["Fish", "Insects", "Snake"]},
+    {q: "Structural unit of Kidney?<br>वृक्क की संरचनात्मक इकाई?", a: "Nephron", w: ["Neuron", "Ureter", "Nephridia"]},
+    {q: "Gap between two neurons?<br>दो तंत्रिका कोशिकाओं के बीच खाली स्थान?", a: "Synapse", w: ["Axon", "Dendrite", "Impulse"]},
+    {q: "Unit of Electric Power?<br>विद्युत शक्ति का मात्रक?", a: "Watt", w: ["Volt", "Ampere", "Ohm"]},
+    {q: "Speed of light in vacuum?<br>निर्वात में प्रकाश की चाल?", a: "3 × 10⁸ m/s", w: ["3 × 10⁵ m/s", "332 m/s", "Infinite"]},
+    {q: "Device to measure Voltage?<br>विभवांतर मापने वाला यंत्र?", a: "Voltmeter", w: ["Ammeter", "Galvanometer", "Ohm-meter"]},
+    {q: "Lens used to correct Myopia?<br>निकट दृष्टि दोष के लिए कौन सा लेंस?", a: "Concave Lens", w: ["Convex Lens", "Bifocal Lens", "Cylindrical Lens"]},
+    {q: "Refractive index of Diamond?<br>हीरे का अपवर्तनांक कितना है?", a: "2.42", w: ["1.50", "1.33", "1.00"]},
+    {q: "Mirror formula is?<br>दर्पण सूत्र क्या है?", a: "1/f = 1/v + 1/u", w: ["1/f = 1/v - 1/u", "P = 1/f", "v = u"]},
+    {q: "Sky appears blue due to?<br>आकाश का रंग नीला क्यों दिखता है?", a: "Scattering", w: ["Reflection", "Refraction", "Dispersion"]},
+    {q: "Resistance of an Ideal Ammeter?<br>एक आदर्श एमीटर का प्रतिरोध?", a: "Zero", w: ["Infinite", "Very High", "1 Ohm"]},
+    {q: "Focal length of Plane Mirror?<br>समतल दर्पण की फोकस दूरी होती है?", a: "Infinite", w: ["Zero", "25 cm", "10 cm"]},
+    {q: "Ohm's Law is?<br>ओम का नियम क्या है?", a: "V = IR", w: ["V = I/R", "I = VR", "R = VI"]},
+    {q: "Mirror used as a rear-view mirror in vehicles?<br>वाहनों में पीछे देखने के लिए कौन सा दर्पण?", a: "Convex / उत्तल", w: ["Concave", "Plane", "Parabolic"]},
+    {q: "Refractive index of water?<br>जल का अपवर्तनांक कितना है?", a: "1.33", w: ["1.50", "2.42", "1.00"]},
+    {q: "Power of a lens is measured in?<br>लेंस की क्षमता मापी जाती है?", a: "Dioptre", w: ["Watt", "Joule", "Candela"]},
+    {q: "Least distance of distinct vision?<br>स्पष्ट दृष्टि की न्यूनतम दूरी?", a: "25 cm", w: ["2.5 cm", "25 m", "Infinite"]},
+    {q: "Color that bends the most in Prism?<br>प्रिज्म में सबसे अधिक झुकने वाला रंग?", a: "Violet / बैंगनी", w: ["Red", "Yellow", "Green"]},
+    {q: "Color that bends the least in Prism?<br>प्रिज्म में सबसे कम झुकने वाला रंग?", a: "Red / लाल", w: ["Violet", "Blue", "Orange"]},
+    {q: "Instrument used to detect current?<br>धारा की उपस्थिति जाँचने वाला यंत्र?", a: "Galvanometer", w: ["Ammeter", "Voltmeter", "Generator"]},
+    {q: "Nature of image formed by Plane mirror?<br>समतल दर्पण द्वारा बना प्रतिबिम्ब होता है?", a: "Virtual & Erect", w: ["Real & Inverted", "Real & Erect", "Virtual & Inverted"]},
+    {q: "Unit of Resistivity?<br>प्रतिरोधकता का मात्रक क्या है?", a: "Ohm-meter", w: ["Ohm", "Ampere", "Watt"]},
+    {q: "Safety device in domestic circuits?<br>घरेलू परिपथ में सुरक्षा युक्ति?", a: "Fuse", w: ["Switch", "Regulator", "Generator"]},
+    {q: "Resistance of an Ideal Voltmeter?<br>एक आदर्श वोल्टमीटर का प्रतिरोध?", a: "Infinite / अनंत", w: ["Zero", "Low", "100 Ohm"]},
+    {q: "Right hand thumb rule given by?<br>दाएँ हाथ के अंगूठे का नियम किसने दिया?", a: "Maxwell", w: ["Fleming", "Oersted", "Faraday"]},
+    {q: "Magnetic effect of current discovered by?<br>धारा के चुंबकीय प्रभाव की खोज किसने की?", a: "Oersted", w: ["Newton", "Maxwell", "Ampere"]},
+    {q: "AC frequency in India?<br>भारत में AC की आवृत्ति कितनी है?", a: "50 Hz", w: ["60 Hz", "100 Hz", "220 Hz"]},
+    {q: "Device that converts Mechanical to Electrical energy?<br>यांत्रिक ऊर्जा को विद्युत ऊर्जा में बदलने वाला यंत्र?", a: "Generator", w: ["Motor", "Battery", "Microphone"]},
+    {q: "Allotrope of carbon used as a lubricant?<br>स्नेहक के रूप में प्रयुक्त कार्बन का अपरूप?", a: "Graphite", w: ["Diamond", "Fullerene", "Coal"]},
+    {q: "Gas that turns lime water milky?<br>चूने के पानी को दूधिया करने वाली गैस?", a: "CO2", w: ["O2", "H2", "N2"]},
+    {q: "Main component of LPG?<br>LPG का मुख्य घटक क्या है?", a: "Butane", w: ["Methane", "Ethane", "Propane"]},
+    {q: "Bond formed by sharing of electrons?<br>इलेक्ट्रॉन की साझेदारी से बना बंध?", a: "Covalent / सहसंयोजक", w: ["Ionic", "Metallic", "Hydrogen"]},
+    {q: "First organic compound synthesized in lab?<br>प्रयोगशाला में बना पहला कार्बनिक यौगिक?", a: "Urea", w: ["Methane", "Ethanol", "Benzene"]},
+    {q: "Number of groups in Modern Periodic Table?<br>आधुनिक आवर्त सारणी में कितने समूह हैं?", a: "18", w: ["7", "8", "10"]},
+    {q: "Number of periods in Modern Periodic Table?<br>आधुनिक आवर्त सारणी में कितने आवर्त हैं?", a: "7", w: ["18", "8", "10"]},
+    {q: "Halogen element of group 17?<br>समूह 17 का हैलोजन तत्व है?", a: "Chlorine", w: ["Helium", "Sodium", "Calcium"]},
+    {q: "Noble gas in group 18?<br>समूह 18 की अक्रिय गैस है?", a: "Neon", w: ["Nitrogen", "Oxygen", "Hydrogen"]},
+    {q: "Valence electrons in Carbon?<br>कार्बन में संयोजी इलेक्ट्रॉनों की संख्या?", a: "4", w: ["2", "6", "8"]},
+    {q: "Acid found in Nettle sting?<br>नेटल के डंक में कौन सा अम्ल होता है?", a: "Methanoic Acid", w: ["Acetic Acid", "Citric Acid", "Lactic Acid"]},
+    {q: "Process of cleaning of ores?<br>अयस्क के शुद्धिकरण की प्रक्रिया?", a: "Enrichment", w: ["Oxidation", "Reduction", "Corrosion"]},
+    {q: "Corrosion of Silver results in which color?<br>चाँदी का संक्षारण किस रंग का होता है?", a: "Black / काला", w: ["Green", "Brown", "Red"]},
+    {q: "Rusting of Iron is an example of?<br>लोहे पर जंग लगना उदाहरण है?", a: "Oxidation", w: ["Reduction", "Decomposition", "Hydrolysis"]},
+    {q: "Chemical name of Vitamin C?<br>विटामिन C का रासायनिक नाम?", a: "Ascorbic Acid", w: ["Citric Acid", "Retinol", "Thiamine"]},
+    {q: "Master gland of human body?<br>मानव शरीर की मास्टर ग्रंथि?", a: "Pituitary / पीयूष", w: ["Thyroid", "Adrenal", "Pancreas"]},
+    {q: "Hormone that controls Sugar level?<br>शुगर लेवल कंट्रोल करने वाला हार्मोन?", a: "Insulin", w: ["Glucagon", "Adrenaline", "Thyroxine"]},
+    {q: "Emergency hormone?<br>आपातकालीन हार्मोन किसे कहते हैं?", a: "Adrenaline", w: ["Insulin", "Auxin", "Estrogen"]},
+    {q: "Male sex hormone?<br>नर लिंग हार्मोन कौन सा है?", a: "Testosterone", w: ["Estrogen", "Progesterone", "Insulin"]},
+    {q: "Female sex hormone?<br>मादा लिंग हार्मोन कौन सा है?", a: "Estrogen", w: ["Testosterone", "Adrenaline", "Thyroxine"]},
+    {q: "Pollination by wind is called?<br>वायु द्वारा होने वाला परागण?", a: "Anemophily", w: ["Hydrophily", "Zoophily", "Entomophily"]},
+    {q: "Part of eye where image is formed?<br>आँख का वह भाग जहाँ प्रतिबिम्ब बनता है?", a: "Retina", w: ["Cornea", "Iris", "Pupil"]},
+    {q: "Unit of Ozone layer thickness?<br>ओजोन परत की मोटाती की इकाई?", a: "Dobson", w: ["Meter", "Decibel", "Pascal"]},
+    {q: "Gas responsible for Greenhouse Effect?<br>ग्रीनहाउस प्रभाव के लिए जिम्मेदार गैस?", a: "CO2", w: ["O2", "N2", "Ar"]},
+    {q: "Main cause of Ozone depletion?<br>ओजोन क्षरण का मुख्य कारण?", a: "CFCs", w: ["CO2", "CH4", "SO2"]},
+    {q: "Flow of energy in ecosystem is?<br>पारिस्थितिक तंत्र में ऊर्जा का प्रवाह होता है?", a: "Unidirectional / एकदिशीय", w: ["Bidirectional", "Circular", "Multidirectional"]},
+    {q: "Percentage of energy passed to next level?<br>अगले स्तर पर कितनी ऊर्जा पहुँचती है?", a: "10%", w: ["90%", "50%", "100%"]},
+    {q: "Non-biodegradable waste example?<br>अजैव निम्नीकरणीय कचरे का उदाहरण?", a: "Plastic", w: ["Paper", "Fruit peels", "Cotton"]},
+    {q: "Which bacteria is found in human intestine?<br>मानव आंत में कौन सा बैक्टीरिया पाया जाता है?", a: "Coliform", w: ["Rhizobium", "Lactobacillus", "Yeast"]},
+    {q: "Amrita Devi Bishnoi associated with?<br>अमृता देवी बिश्नोई का संबंध किससे है?", a: "Khejri Trees", w: ["Water", "Soil", "Air"]},
+    {q: "Full form of DNA?<br>DNA का पूर्ण रूप?", a: "Deoxyribonucleic Acid", w: ["Ribonucleic Acid", "Dinucleic Acid", "Deoxy Acid"]},
+    {q: "Site of fertilization in humans?<br>मानव में निषेचन कहाँ होता है?", a: "Fallopian Tube", w: ["Uterus", "Ovary", "Cervix"]},
+    {q: "How many pairs of nerves in Spinal Cord?<br>मेरुदंड में कितनी जोड़ी तंत्रिकाएं होती हैं?", a: "31", w: ["12", "23", "46"]},
+    {q: "Plants that grow in desert?<br>मरुस्थल में उगने वाले पौधे?", a: "Xerophytes", w: ["Hydrophytes", "Mesophytes", "Parasites"]},
+    {q: "Study of heredity is called?<br>आनुवंशिकता के अध्ययन को कहते हैं?", a: "Genetics", w: ["Biology", "Ecology", "Cytology"]}
+  ]
+};
+
+// --- GAME ENGINE ---
+class QuizGame {
+  constructor(){ this.reset(); }
+
+  reset() {
+    this.currQ = 0; this.score = 0; this.hearts = 3; this.timeLeft = 30;
+    this.isPlaying = false;
+    this.qBank = this.generatePool();
+  }
+
+  generatePool(){
+    let pool = [...Data.staticQs];
+    Data.compounds.forEach(c => {
+      pool.push({q: `Formula of ${c.n}?<br>${c.h} का सूत्र?`, a: c.f, w: this.getWrongF(c.f)});
+    });
+    return pool.sort(() => Math.random() - 0.5);
+  }
+
+  getWrongF(correct){
+    return Data.compounds.map(x=>x.f).filter(x=>x!==correct).sort(()=>Math.random()-.5).slice(0,3);
+  }
+
+  init(){
+    this.reset();
+    this.isPlaying = true;
+    document.getElementById('screen-start').className = 'screen hidden';
+    document.getElementById('screen-result').className = 'screen hidden';
+    document.getElementById('screen-game').className = 'screen active';
+    this.updateHUD();
+    this.loadQuestion();
+  }
+
+  updateHUD(){
+    document.getElementById('scoreEl').innerText = this.score;
+    document.getElementById('heartsEl').innerText = "❤".repeat(this.hearts);
+  }
+
+  loadQuestion(){
+    if(!this.isPlaying) return;
+    clearInterval(this.timer);
+    this.timeLeft = 30;
+    document.getElementById('timerEl').innerText = this.timeLeft;
+    document.getElementById('timerContainer').style.color = 'white';
+    
+    this.timer = setInterval(()=>{
+      this.timeLeft--;
+      document.getElementById('timerEl').innerText = this.timeLeft;
+      if(this.timeLeft <= 5) {
+          playSound('tick');
+          document.getElementById('timerContainer').style.color = '#ef4444';
+      }
+      if(this.timeLeft <= 0) this.handleAnswer(false, null);
+    }, 1000);
+
+    const qBankData = this.qBank[this.currQ % this.qBank.length];
+    document.getElementById('questionEl').innerHTML = qBankData.q;
+
+    let opts = [{t: qBankData.a, c: true}, {t: qBankData.w[0], c: false}, {t: qBankData.w[1], c: false}, {t: qBankData.w[2], c: false}];
+    opts.sort(() => Math.random() - 0.5);
+
+    const cont = document.getElementById('optionsEl');
+    cont.innerHTML = '';
+    opts.forEach((o, i) => {
+      const d = document.createElement('div');
+      d.className = 'opt';
+      d.innerHTML = `<div class="letter">${String.fromCharCode(65+i)}</div><div>${o.t}</div>`;
+      d.onclick = () => this.handleAnswer(o.c, d);
+      cont.appendChild(d);
+    });
+  }
+
+  handleAnswer(isC, el){
+    clearInterval(this.timer);
+    const all = document.querySelectorAll('.opt');
+    all.forEach(x => x.classList.add('disabled'));
+
+    if(isC){
+      playSound('correct');
+      if(el) el.classList.add('correct');
+      this.score += 10;
+      setTimeout(() => this.next(), 800);
+    } else {
+      playSound('wrong');
+      if(el) el.classList.add('wrong');
+      all.forEach(x => { 
+        if(x.innerText.includes(this.qBank[this.currQ % this.qBank.length].a)) x.classList.add('correct'); 
+      });
+      this.hearts--;
+      this.updateHUD();
+      if(this.hearts <= 0) setTimeout(() => this.gameOver(), 1200);
+      else setTimeout(() => this.next(), 1200);
+    }
+  }
+
+  next(){
+    this.currQ++;
+    this.updateHUD();
+    this.loadQuestion();
+  }
+
+  gameOver(){
+    this.isPlaying = false;
+    playSound('over');
+    document.getElementById('screen-game').className = 'screen hidden';
+    document.getElementById('screen-result').className = 'screen active';
+    document.getElementById('finalScore').innerText = this.score;
+  }
+}
+
+const game = new QuizGame();
+</script>
+</body>
+</html>
